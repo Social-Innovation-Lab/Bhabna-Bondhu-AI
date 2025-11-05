@@ -9,30 +9,37 @@ export default function Message({ message, personaAvatar }: MessageProps) {
   const isUser = message.role === "user";
 
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-4`}>
-      <div className={`flex gap-3 max-w-[80%] ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-        <div className="flex-shrink-0">
+    <div className={`flex ${isUser ? "justify-end" : "justify-start"} animate-fade-in`}>
+      <div className={`flex gap-3 max-w-[85%] ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+        <div className="flex-shrink-0 pt-1">
           {isUser ? (
-            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white">
-              👤
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center shadow-md">
+              <span className="text-lg">👤</span>
             </div>
           ) : (
-            <div className="text-2xl">{personaAvatar || "🤖"}</div>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100 flex items-center justify-center shadow-sm">
+              <span className="text-xl">{personaAvatar || "🤖"}</span>
+            </div>
           )}
         </div>
-        <div>
+        <div className="flex-1">
           <div
-            className={`rounded-lg px-4 py-2 ${
+            className={`rounded-2xl px-5 py-3 shadow-sm ${
               isUser
-                ? "bg-blue-500 text-white"
-                : "bg-white text-gray-900 shadow-md"
+                ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white"
+                : "bg-white/80 backdrop-blur-sm text-gray-800 border border-purple-100"
             }`}
           >
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            <p className="whitespace-pre-wrap leading-relaxed text-sm">{message.content}</p>
           </div>
           {message.sources && message.sources.length > 0 && (
-            <div className="mt-2 text-xs text-gray-500 italic">
-              Sources: Educational content
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-purple-600">
+              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
+              </svg>
+              <span className="italic font-medium">
+                {message.sources.length} source{message.sources.length > 1 ? 's' : ''} referenced
+              </span>
             </div>
           )}
         </div>
