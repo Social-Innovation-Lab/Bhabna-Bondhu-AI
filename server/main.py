@@ -65,15 +65,15 @@ async def root():
     }
 
 
-@app.get("/health", response_model=HealthResponse)
+@app.get("/health")
 async def health_check():
-    """Health check endpoint"""
+    """Health check endpoint - MVP format"""
     personas = load_personas()
-    return HealthResponse(
-        status="healthy",
-        index_ready=rag_system.index is not None or len(rag_system.chunks) > 0,
-        persona_count=len(personas)
-    )
+    return {
+        "status": "ok",
+        "personas": len(personas),
+        "index_ready": rag_system.index is not None or len(rag_system.chunks) > 0
+    }
 
 
 @app.get("/api/personas", response_model=List[PersonaInfo])
@@ -93,12 +93,14 @@ async def chat(request: ChatRequest):
     # Moderate incoming message
     moderation_result = moderator.check_message(request.message)
     
-    # Log safety event (flag=1 if blocked, flag=0 if allowed)
+    # Log safety event and return friendly message if blocked
     if not moderation_result["allowed"]:
         log_safety_event(request.message, True, moderation_result["reason"])
+        friendly_msg = moderation_result.get("friendly_message", 
+            "I'm here to help you learn about appropriate topics. Please rephrase your question.")
         raise HTTPException(
             status_code=400,
-            detail=f"Message not appropriate: {moderation_result['reason']}"
+            detail=friendly_msg
         )
     
     # Don't log every safe message (only log flagged ones for analytics)
@@ -122,6 +124,9 @@ async def chat(request: ChatRequest):
         for msg in request.history
     ]
     
+    # Get grade-appropriate max tokens
+    max_tokens = moderator.get_max_response_tokens(request.grade_level)
+    
     # Generate response
     try:
         ai_response = generate_persona_response(
@@ -129,7 +134,8 @@ async def chat(request: ChatRequest):
             user_message=request.message,
             conversation_history=conversation_history,
             context_snippets=context_snippets,
-            stream=False
+            stream=False,
+            max_tokens=max_tokens
         )
         
         # Save messages to database
@@ -185,9 +191,11 @@ async def chat_stream(request: ChatRequest):
     moderation_result = moderator.check_message(request.message)
     if not moderation_result["allowed"]:
         log_safety_event(request.message, True, moderation_result["reason"])
+        friendly_msg = moderation_result.get("friendly_message",
+            "I'm here to help you learn about appropriate topics. Please rephrase your question.")
         raise HTTPException(
             status_code=400,
-            detail=f"Message not appropriate: {moderation_result['reason']}"
+            detail=friendly_msg
         )
     
     # Generate or use existing conversation ID
@@ -208,6 +216,9 @@ async def chat_stream(request: ChatRequest):
         for msg in request.history
     ]
     
+    # Get grade-appropriate max tokens
+    max_tokens = moderator.get_max_response_tokens(request.grade_level)
+    
     async def generate_stream():
         """Generator function for streaming response"""
         try:
@@ -217,7 +228,8 @@ async def chat_stream(request: ChatRequest):
                 user_message=request.message,
                 conversation_history=conversation_history,
                 context_snippets=context_snippets,
-                stream=True
+                stream=True,
+                max_tokens=max_tokens
             )
             
             full_response = ""

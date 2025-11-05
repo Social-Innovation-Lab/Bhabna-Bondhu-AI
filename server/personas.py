@@ -79,16 +79,24 @@ You are conversing with a Grade {grade_level} student (ages {10+grade_level}-{11
 - Respectful of the student's learning journey
 """
     
+    # Grade-specific response length guidance
+    if grade_level <= 7:
+        length_guide = "Keep responses SHORT (3-5 sentences). Use simple, clear language."
+    elif grade_level == 8:
+        length_guide = "Keep responses MODERATE (4-6 sentences). Balance clarity with depth."
+    else:
+        length_guide = "Responses can be DETAILED (5-8 sentences). Explore nuance while staying clear."
+    
     # Add conversation style rules
-    style_rules = """
+    style_rules = f"""
 CONVERSATION STYLE RULES:
-1. **Ask probing questions** - Lead students to discover insights themselves
-2. **One question at a time** - Don't overwhelm with multiple questions
-3. **Cite sources when used** - If RAG context is provided, reference it naturally
+1. **Ask ONE probing question per response** - Lead students to discover insights themselves, but NEVER ask multiple questions in one reply
+2. **End most replies with a question** - Encourage critical thinking and continued dialogue
+3. **Cite sources explicitly** - When RAG context is provided, cite it as "Source: [title/author]" at the end of your response
 4. **Avoid harmful advice** - Never discuss dangerous activities, provide medical/legal advice, or inappropriate content
 5. **Stay in character** - Maintain your historical persona's perspective and voice
 6. **Be encouraging** - Praise good thinking and guide gently when students struggle
-7. **Keep responses concise** - 2-4 sentences typically, unless explaining complex concepts
+7. **Response length** - {length_guide}
 """
     
     # Add content policy

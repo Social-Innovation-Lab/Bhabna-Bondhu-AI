@@ -23,6 +23,7 @@ def generate_persona_response(
     context_snippets: Optional[List[Dict]] = None,
     model: str = DEFAULT_MODEL,
     stream: bool = False,
+    max_tokens: int = 200,
 ):
     """
     Generate a response from the AI persona
@@ -34,19 +35,26 @@ def generate_persona_response(
         context_snippets: Optional RAG context snippets [{'text':..., 'source':...}]
         model: OpenAI model to use
         stream: Whether to stream the response
+        max_tokens: Maximum tokens for response (grade-appropriate)
         
     Returns:
         AI-generated response (string if not streaming, generator if streaming)
+        If context_snippets provided, also returns sources list
     """
     messages = []
     
     # Build system prompt with RAG ground-truth block if snippets provided
     system_content = system_prompt
+    sources_used = []
+    
     if context_snippets:
-        rag_block = "\n\n=== FACTUAL CONTEXT (Use only these snippets for factual claims) ===\n\n"
+        rag_block = "\n\n=== FACTUAL CONTEXT (Cite these sources in your response) ===\n\n"
         for i, snippet in enumerate(context_snippets, 1):
-            rag_block += f"[Source {i} - {snippet.get('source', 'Unknown')}]:\n{snippet['text']}\n\n"
+            source_label = snippet.get('source', 'Unknown')
+            rag_block += f"[Source {i} - {source_label}]:\n{snippet['text']}\n\n"
+            sources_used.append(source_label)
         rag_block += "=== END CONTEXT ===\n"
+        rag_block += "\nIMPORTANT: When using information from these sources, cite them at the END of your response as 'Source: [title]'\n"
         system_content = system_prompt + rag_block
     
     messages.append({
@@ -68,7 +76,7 @@ def generate_persona_response(
         response = client.chat.completions.create(
             model=model,
             messages=messages,
-            max_completion_tokens=2048,
+            max_completion_tokens=max_tokens,
             stream=stream,
         )
         

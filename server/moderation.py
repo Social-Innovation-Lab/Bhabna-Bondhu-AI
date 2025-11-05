@@ -5,7 +5,7 @@ Includes banned words filter, length caps, and optional OpenAI moderation API
 
 import os
 import re
-from typing import Dict
+from typing import Dict, List
 from openai import OpenAI
 
 
@@ -55,7 +55,9 @@ class ContentModerator:
             if pattern.search(text):
                 return {
                     "allowed": False,
-                    "reason": "Message contains inappropriate content"
+                    "reason": "inappropriate_language",
+                    "friendly_message": ("Let's keep our conversation respectful and focused on learning! "
+                                       "Please rephrase your question in a study-appropriate way.")
                 }
         
         return {"allowed": True, "reason": ""}
@@ -70,9 +72,11 @@ class ContentModerator:
                 # Get flagged categories
                 flagged_categories = [cat for cat, flagged in result.categories.model_dump().items() if flagged]
                 
+                # Return friendly, age-appropriate refusal message
                 return {
                     "allowed": False,
-                    "reason": f"Content flagged for: {', '.join(flagged_categories)}"
+                    "reason": "inappropriate_content",
+                    "friendly_message": self._get_friendly_refusal(flagged_categories)
                 }
             
             return {"allowed": True, "reason": ""}
@@ -81,12 +85,38 @@ class ContentModerator:
             # Don't block on moderation API failures
             return {"allowed": True, "reason": ""}
     
+    def _get_friendly_refusal(self, categories: List[str]) -> str:
+        """Generate friendly, educational refusal message"""
+        return ("I'm here to help you learn about history, philosophy, and ideas! "
+                "Let's focus on educational topics that are appropriate for school. "
+                "Try asking about ethics, science, logic, or other fascinating subjects instead!")
+    
+    def get_max_response_tokens(self, grade_level: int) -> int:
+        """
+        Get maximum response tokens based on grade level
+        
+        Args:
+            grade_level: Student grade (6-10)
+            
+        Returns:
+            Maximum tokens for response
+        """
+        # Grade 6-7: Shorter, simpler responses (3-5 sentences)
+        if grade_level <= 7:
+            return 150
+        # Grade 8: Medium responses (4-6 sentences)
+        elif grade_level == 8:
+            return 200
+        # Grade 9-10: Longer, more detailed responses (5-8 sentences)
+        else:
+            return 300
+    
     def check_message(self, text: str) -> Dict:
         """
         Run all moderation checks
         
         Returns:
-            Dict with 'allowed' (bool) and 'reason' (str)
+            Dict with 'allowed' (bool), 'reason' (str), and optional 'friendly_message' (str)
         """
         # Check length
         length_check = self.check_length(text)
