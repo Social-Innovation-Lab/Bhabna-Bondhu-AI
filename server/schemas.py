@@ -1,47 +1,79 @@
 """
-Pydantic schemas for request/response validation
+Pydantic models for request/response validation
 """
 
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Optional, Literal
+from datetime import datetime
+
+
+class ChatMessage(BaseModel):
+    """Single chat message"""
+    role: Literal["user", "assistant", "system"]
+    content: str
 
 
 class ChatRequest(BaseModel):
-    persona_id: str = Field(..., description="ID of the persona to chat with")
-    message: str = Field(..., description="User's message")
-    conversation_id: Optional[str] = Field(None, description="Existing conversation ID")
+    """Request for chat endpoint"""
+    message: str = Field(..., min_length=1, max_length=2000)
+    persona_id: str
+    grade_level: Optional[int] = Field(default=7, ge=6, le=10)
+    history: List[ChatMessage] = Field(default_factory=list)
+    mode: Optional[Literal["chat", "debate", "explain"]] = "chat"
+    conversation_id: Optional[str] = None
+
+
+class ChatChunk(BaseModel):
+    """Streaming chunk for Server-Sent Events"""
+    type: Literal["token", "done", "error"]
+    content: str
+    conversation_id: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
-    response: str = Field(..., description="AI persona's response")
-    conversation_id: str = Field(..., description="Conversation ID")
-    sources: Optional[List[str]] = Field(default=None, description="RAG sources used")
-    moderation_flagged: bool = Field(default=False, description="Whether content was flagged")
+    """Complete chat response (non-streaming)"""
+    response: str
+    conversation_id: str
+    sources: Optional[List[dict]] = None
+    moderation_flagged: bool = False
 
 
 class FeedbackRequest(BaseModel):
-    conversation_id: str
+    """Teacher feedback submission"""
     message_id: str
-    rating: int = Field(..., ge=1, le=5, description="Rating from 1-5")
-    comment: Optional[str] = None
+    rating: int = Field(..., ge=1, le=5)
+    note: Optional[str] = None
 
 
 class FeedbackResponse(BaseModel):
+    """Feedback submission confirmation"""
     status: str
     message: str
 
 
 class PersonaInfo(BaseModel):
+    """Persona information"""
     id: str
-    name: str
+    display_name: str
     era: str
-    field: str
-    description: str
-    avatar: str
+    voice: str
+    strengths: List[str]
+    safe_topics: List[str]
+    sample_questions: List[str]
+    avatar: Optional[str] = "🎭"
 
 
 class ConversationInfo(BaseModel):
+    """Conversation metadata"""
     id: str
     persona_id: str
-    started_at: str
-    metadata: dict
+    grade_level: int
+    started_at: datetime
+    message_count: int
+
+
+class HealthResponse(BaseModel):
+    """Health check response"""
+    status: str
+    index_ready: bool
+    persona_count: int

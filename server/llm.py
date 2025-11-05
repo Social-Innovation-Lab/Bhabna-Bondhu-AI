@@ -17,31 +17,37 @@ client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 
 def generate_persona_response(
-    persona_prompt: str,
+    system_prompt: str,
     user_message: str,
     conversation_history: Optional[List[Dict[str, str]]] = None,
-    rag_context: Optional[str] = None,
+    context_snippets: Optional[List[Dict]] = None,
     model: str = DEFAULT_MODEL,
-) -> str:
+    stream: bool = False,
+):
     """
     Generate a response from the AI persona
     
     Args:
-        persona_prompt: System prompt defining the persona
+        system_prompt: System prompt defining the persona
         user_message: User's current message
         conversation_history: Optional list of previous messages
-        rag_context: Optional context from RAG system
+        context_snippets: Optional RAG context snippets [{'text':..., 'source':...}]
         model: OpenAI model to use
+        stream: Whether to stream the response
         
     Returns:
-        AI-generated response
+        AI-generated response (string if not streaming, generator if streaming)
     """
     messages = []
     
-    # Build system prompt with RAG context if available
-    system_content = persona_prompt
-    if rag_context:
-        system_content += f"\n\nRelevant educational context:\n{rag_context}"
+    # Build system prompt with RAG ground-truth block if snippets provided
+    system_content = system_prompt
+    if context_snippets:
+        rag_block = "\n\n=== FACTUAL CONTEXT (Use only these snippets for factual claims) ===\n\n"
+        for i, snippet in enumerate(context_snippets, 1):
+            rag_block += f"[Source {i} - {snippet.get('source', 'Unknown')}]:\n{snippet['text']}\n\n"
+        rag_block += "=== END CONTEXT ===\n"
+        system_content = system_prompt + rag_block
     
     messages.append({
         "role": "system",
@@ -63,9 +69,13 @@ def generate_persona_response(
             model=model,
             messages=messages,
             max_completion_tokens=2048,
+            stream=stream,
         )
         
-        return response.choices[0].message.content
+        if stream:
+            return response  # Return generator for streaming
+        else:
+            return response.choices[0].message.content
         
     except Exception as e:
         raise Exception(f"Failed to generate response: {str(e)}")

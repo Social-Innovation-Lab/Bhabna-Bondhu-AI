@@ -1,163 +1,256 @@
 """
-RAG (Retrieval-Augmented Generation) system using simple keyword-based search
-This indexes public-domain educational texts for context-aware responses
-
-Note: This is a simplified implementation for the prototype.
-Can be upgraded to use FAISS + embeddings later for better semantic search.
+RAG (Retrieval-Augmented Generation) system using FAISS for semantic search
+Chunks corpus files into 800-1200 tokens with 150 token overlap
 """
 
-from typing import List, Tuple
+import os
+import glob
+import json
+import pickle
+import numpy as np
+from typing import List, Dict
+import tiktoken
+
+# Optional: Try to import FAISS, fall back to keyword search if not available
+try:
+    import faiss
+    FAISS_AVAILABLE = True
+except ImportError:
+    FAISS_AVAILABLE = False
+    print("Warning: FAISS not available, falling back to keyword search")
 
 
 class RAGSystem:
-    def __init__(self):
+    def __init__(self, corpus_dir: str = None, index_dir: str = None):
         """
-        Initialize the RAG system with simple keyword-based search
-        """
-        self.documents = []
-    
-    def add_documents(self, documents: List[str]):
-        """
-        Add documents to the store
+        Initialize RAG system with FAISS-based semantic search
         
         Args:
-            documents: List of text documents to index
+            corpus_dir: Directory containing .txt files
+            index_dir: Directory to store FAISS index and metadata
         """
-        if not documents:
-            return
+        if corpus_dir is None:
+            corpus_dir = os.path.join(os.path.dirname(__file__), "data", "corpus")
+        if index_dir is None:
+            index_dir = os.path.join(os.path.dirname(__file__), "data", "models")
         
-        self.documents.extend(documents)
+        self.corpus_dir = corpus_dir
+        self.index_dir = index_dir
+        self.index_path = os.path.join(index_dir, "faiss_index.bin")
+        self.meta_path = os.path.join(index_dir, "meta.json")
+        
+        self.encoder = tiktoken.get_encoding("cl100k_base")
+        self.index = None
+        self.chunks = []
+        self.use_faiss = FAISS_AVAILABLE
+        
+    def count_tokens(self, text: str) -> int:
+        """Count tokens in text"""
+        return len(self.encoder.encode(text))
     
-    def search(self, query: str, k: int = 3) -> List[Tuple[str, float]]:
+    def chunk_text(self, text: str, source: str, chunk_size: int = 1000, overlap: int = 150) -> List[Dict]:
         """
-        Search for relevant documents using keyword matching
+        Chunk text into overlapping segments
         
         Args:
-            query: Search query
-            k: Number of results to return
+            text: Text to chunk
+            source: Source file name
+            chunk_size: Target chunk size in tokens
+            overlap: Token overlap between chunks
             
         Returns:
-            List of (document, score) tuples
+            List of chunk dictionaries
         """
-        if not self.documents:
-            return []
+        tokens = self.encoder.encode(text)
+        chunks = []
         
-        query_lower = query.lower()
-        query_words = set(query_lower.split())
-        
-        scored_docs = []
-        for doc in self.documents:
-            doc_lower = doc.lower()
-            doc_words = set(doc_lower.split())
+        start = 0
+        while start < len(tokens):
+            end = min(start + chunk_size, len(tokens))
+            chunk_tokens = tokens[start:end]
+            chunk_text = self.encoder.decode(chunk_tokens)
             
-            overlap = len(query_words.intersection(doc_words))
+            chunks.append({
+                'text': chunk_text.strip(),
+                'source': source,
+                'token_count': len(chunk_tokens),
+                'start_token': start
+            })
             
-            if overlap > 0:
-                score = overlap / len(query_words)
-                scored_docs.append((doc, score))
+            # Move start position with overlap
+            start += chunk_size - overlap
         
-        scored_docs.sort(key=lambda x: x[1], reverse=True)
-        
-        return scored_docs[:k]
+        return chunks
     
-    def get_context(self, query: str, k: int = 3) -> str:
+    def load_corpus(self) -> List[Dict]:
+        """Load and chunk all .txt files from corpus directory"""
+        all_chunks = []
+        
+        if not os.path.exists(self.corpus_dir):
+            print(f"Warning: Corpus directory not found: {self.corpus_dir}")
+            return all_chunks
+        
+        txt_files = glob.glob(os.path.join(self.corpus_dir, "*.txt"))
+        
+        for filepath in txt_files:
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    text = f.read()
+                
+                source_name = os.path.basename(filepath)
+                chunks = self.chunk_text(text, source_name, chunk_size=1000, overlap=150)
+                all_chunks.extend(chunks)
+                
+                print(f"✓ Loaded {len(chunks)} chunks from {source_name}")
+            except Exception as e:
+                print(f"Error loading {filepath}: {e}")
+        
+        return all_chunks
+    
+    def build_simple_embeddings(self, chunks: List[Dict]) -> np.ndarray:
         """
-        Get relevant context for a query as a formatted string
+        Build simple TF-IDF style embeddings (fallback when FAISS not available)
+        """
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        
+        texts = [chunk['text'] for chunk in chunks]
+        vectorizer = TfidfVectorizer(max_features=384, stop_words='english')
+        embeddings = vectorizer.fit_transform(texts).toarray().astype('float32')
+        
+        # Store vectorizer for query embedding
+        self.vectorizer = vectorizer
+        
+        return embeddings
+    
+    def build_index(self):
+        """Build FAISS index from corpus files"""
+        print("Building RAG index...")
+        
+        # Load and chunk corpus
+        self.chunks = self.load_corpus()
+        
+        if not self.chunks:
+            print("Warning: No chunks loaded from corpus")
+            return
+        
+        if self.use_faiss:
+            # Build simple embeddings (in production, use OpenAI embeddings)
+            embeddings = self.build_simple_embeddings(self.chunks)
+            
+            # Create FAISS index
+            dimension = embeddings.shape[1]
+            self.index = faiss.IndexFlatL2(dimension)
+            self.index.add(embeddings)
+            
+            # Save index and metadata
+            os.makedirs(self.index_dir, exist_ok=True)
+            faiss.write_index(self.index, self.index_path)
+            
+            with open(self.meta_path, 'w') as f:
+                json.dump({
+                    'chunk_count': len(self.chunks),
+                    'dimension': dimension,
+                    'chunks': self.chunks
+                }, f)
+            
+            print(f"✓ FAISS index built with {len(self.chunks)} chunks")
+        else:
+            print(f"✓ Keyword index built with {len(self.chunks)} chunks")
+    
+    def ensure_index(self):
+        """Load existing index or build new one"""
+        if self.use_faiss and os.path.exists(self.index_path) and os.path.exists(self.meta_path):
+            # Load existing FAISS index
+            self.index = faiss.read_index(self.index_path)
+            
+            with open(self.meta_path, 'r') as f:
+                meta = json.load(f)
+                self.chunks = meta['chunks']
+            
+            # Rebuild vectorizer for queries
+            if self.chunks:
+                self.build_simple_embeddings(self.chunks)
+            
+            print(f"✓ Loaded existing FAISS index with {len(self.chunks)} chunks")
+        else:
+            # Build new index
+            self.build_index()
+    
+    def retrieve(self, query: str, k: int = 4) -> List[Dict]:
+        """
+        Retrieve top-k relevant chunks for a query
         
         Args:
             query: Search query
-            k: Number of documents to retrieve
+            k: Number of chunks to retrieve
+            
+        Returns:
+            List of chunk dictionaries with 'text' and 'source'
+        """
+        if not self.chunks:
+            return []
+        
+        if self.use_faiss and self.index is not None:
+            # FAISS search
+            query_embedding = self.vectorizer.transform([query]).toarray().astype('float32')
+            distances, indices = self.index.search(query_embedding, min(k, len(self.chunks)))
+            
+            results = []
+            for idx in indices[0]:
+                if idx < len(self.chunks):
+                    results.append(self.chunks[idx])
+            
+            return results
+        else:
+            # Fallback to keyword search
+            query_lower = query.lower()
+            query_words = set(query_lower.split())
+            
+            scored_chunks = []
+            for chunk in self.chunks:
+                chunk_lower = chunk['text'].lower()
+                chunk_words = set(chunk_lower.split())
+                
+                overlap = len(query_words.intersection(chunk_words))
+                if overlap > 0:
+                    score = overlap / len(query_words)
+                    scored_chunks.append((chunk, score))
+            
+            scored_chunks.sort(key=lambda x: x[1], reverse=True)
+            return [chunk for chunk, score in scored_chunks[:k]]
+    
+    def get_context(self, query: str, k: int = 4) -> str:
+        """
+        Get formatted context string for LLM
+        
+        Args:
+            query: Search query
+            k: Number of chunks to retrieve
             
         Returns:
             Formatted context string
         """
-        results = self.search(query, k)
+        results = self.retrieve(query, k)
         
         if not results:
             return ""
         
         context_parts = []
-        for i, (doc, score) in enumerate(results, 1):
-            context_parts.append(f"[Source {i}]: {doc}")
+        for i, chunk in enumerate(results, 1):
+            context_parts.append(f"[Source {i} - {chunk['source']}]:\n{chunk['text']}")
         
         return "\n\n".join(context_parts)
 
 
-def load_sample_texts():
-    """
-    Load sample public-domain educational texts
-    These are simplified, age-appropriate texts for Grades 6-10
-    """
-    sample_texts = [
-        "Gravity is a force that attracts objects toward each other. Earth's gravity pulls everything toward its center, which is why objects fall down when dropped.",
-        
-        "The water cycle describes how water moves on Earth. Water evaporates from oceans and lakes, forms clouds, falls as rain or snow, and flows back to the oceans.",
-        
-        "Photosynthesis is the process by which plants make their own food using sunlight, water, and carbon dioxide. Plants take in CO2 and release oxygen.",
-        
-        "The scientific method is a process for testing ideas. It includes: making observations, forming a hypothesis, conducting experiments, analyzing results, and drawing conclusions.",
-        
-        "Atoms are the building blocks of matter. Everything around us is made of atoms. An atom has a nucleus containing protons and neutrons, surrounded by electrons.",
-        
-        "Evolution is the process by which living things change over time. Species adapt to their environment through natural selection.",
-        
-        "The Earth revolves around the Sun once per year, and rotates on its axis once per day. This rotation causes day and night.",
-        
-        "Democracy is a form of government where citizens have the power to choose their leaders through voting. It values freedom, equality, and participation.",
-        
-        "Shakespeare wrote 37 plays and 154 sonnets. His works explore themes of love, ambition, jealousy, betrayal, and the complexity of human nature.",
-        
-        "The Socratic method involves asking questions to encourage critical thinking and illuminate ideas. It helps students discover knowledge through dialogue.",
-        
-        "Chemical reactions involve the rearrangement of atoms to form new substances. Mass is conserved in chemical reactions.",
-        
-        "Friction is a force that opposes motion between two surfaces in contact. It slows down moving objects and produces heat.",
-        
-        "Ecosystems are communities of living organisms interacting with their physical environment. Energy flows through ecosystems via food chains.",
-        
-        "The periodic table organizes elements by their atomic number and properties. Elements in the same column have similar characteristics.",
-        
-        "Climate and weather are different. Weather is the day-to-day conditions, while climate is the average pattern over many years."
-    ]
-    
-    return sample_texts
-
-
-def load_corpus_files():
-    """Load all text files from the corpus directory"""
-    import os
-    corpus_dir = os.path.join(os.path.dirname(__file__), "data", "corpus")
-    documents = []
-    
-    try:
-        for filename in os.listdir(corpus_dir):
-            if filename.endswith(".txt"):
-                filepath = os.path.join(corpus_dir, filename)
-                with open(filepath, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                    # Split by paragraphs for better chunking
-                    paragraphs = [p.strip() for p in content.split('\n\n') if p.strip()]
-                    documents.extend(paragraphs)
-        
-        print(f"✓ Loaded {len(documents)} text chunks from corpus")
-    except Exception as e:
-        print(f"Warning: Could not load corpus files: {e}")
-        # Fallback to sample texts
-        documents = load_sample_texts()
-    
-    return documents
-
-
-# Initialize RAG system with corpus
+# Global instance
 rag_system = RAGSystem()
-corpus_documents = load_corpus_files()
-rag_system.add_documents(corpus_documents)
 
 
 if __name__ == "__main__":
-    print("RAG system initialized with corpus texts")
+    # Test the RAG system
+    rag_system.build_index()
     
-    test_query = "How do plants make food?"
+    test_query = "What is virtue and how do we achieve it?"
     print(f"\nTest query: {test_query}")
-    print("\nRelevant context:")
+    print("\nRetrieved context:")
     print(rag_system.get_context(test_query, k=2))

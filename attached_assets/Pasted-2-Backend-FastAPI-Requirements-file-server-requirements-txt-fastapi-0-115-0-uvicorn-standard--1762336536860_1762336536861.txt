@@ -1,0 +1,65 @@
+2) Backend (FastAPI)
+Requirements file server/requirements.txt:
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+pydantic==2.8.2
+python-dotenv==1.0.1
+openai==1.43.0
+tiktoken==0.7.0
+faiss-cpu==1.8.0
+numpy==1.26.4
+scikit-learn==1.5.1
+sqlite-utils==3.37
+Key design:
+/chat POST: {message, persona_id, grade_level, history[], mode} → streams assistant messages.
+Pipeline: moderation → persona system prompt → (optional) RAG retrieval → LLM completion.
+RAG: build FAISS index from /server/data/corpus/*.txt. Chunk ~800–1200 tokens, overlap 150.
+SQLite tables:
+messages(id, role, content, persona_id, grade_level, ts)
+feedback(id, message_id, rating, note, ts)
+safety(id, user_text, flag, details, ts)
+Basic age filter (block or warn) for unsafe content.
+Teacher feedback endpoint /feedback POST.
+Health check /health GET.
+Create these files (minimum viable content):
+server/schemas.py
+Pydantic models: ChatRequest, ChatChunk, FeedbackRequest, ChatMessage.
+server/personas.py
+Loader for personas.yaml and a build_system_prompt(persona, grade_level) that:
+sets role (e.g., “You are Socrates, speak in simple, probing questions suitable for Grade 7.”)
+adds 3–5 style rules (Socratic prompts, ask one question at a time, avoid jargon, cite source snippets when used)
+includes content policy snippet (age-appropriate, no harmful advice).
+server/rag.py
+Functions: build_index(), ensure_index(), retrieve(query, k=4) returning [{'text','source'}...].
+server/moderation.py
+Simple checks: banned words list, length caps, optional call to OpenAI text-moderation (behind env flag). Return {allowed: bool, reason: str}.
+server/llm.py
+Wrapper around OpenAI Chat Completions (gpt-4o or gpt-4o-mini). Accepts: system, messages, optional context_snippets. If snippets provided, prepend a RAG ground-truth block: “Use only the snippets below for factual claims.”
+server/db.py
+Initialise SQLite; helpers to insert messages, feedback, safety logs.
+server/main.py
+FastAPI app with CORS (ALLOWED_ORIGINS).
+Endpoints:
+GET /health
+POST /chat → validate, moderate, retrieve with RAG if mode='debate'| 'explain', call LLM, stream tokens (Server-Sent Events) OR return whole message (MVP can return whole).
+POST /feedback
+GET /personas
+POST /reindex (admin only via APP_SECRET)
+On startup, call ensure_index().
+Seed data:
+Put 5–8 short public-domain .txt files into /server/data/corpus/ (e.g., Socrates/Plato dialogues, Confucian Analects, Ibn Rushd snippets, Seneca, Tagore essays). Keep small for prototype.
+Create personas.yaml with 6–8 entries, e.g.:
+- id: socrates
+  display_name: Socrates
+  era: Classical
+  voice: "curious, questioning, short prompts"
+  strengths: ["ethics", "logic"]
+  safe_topics: ["virtue", "argumentation"]
+  sample_questions:
+    - "What do you mean by 'good' here?"
+- id: confucius
+  display_name: Confucius
+  era: Ancient China
+  voice: "proverbial, respectful, practical"
+  strengths: ["family, society, duty"]
+# add Ibn Sina, Ibn Rushd, Tagore, Mary Wollstonecraft, etc.

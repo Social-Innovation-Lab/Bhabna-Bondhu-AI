@@ -1,19 +1,21 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List
+from fastapi.responses import StreamingResponse
+from typing import List, Optional
 import os
+import json
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 
-# Import from new modular structure
+# Import from modular structure
 from schemas import (
-    ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse,
-    PersonaInfo, ConversationInfo
+    ChatRequest, ChatResponse, ChatChunk, FeedbackRequest, FeedbackResponse,
+    PersonaInfo, HealthResponse
 )
-from db import init_database, create_conversation, add_message, add_feedback, get_conversation_history
+from db import init_database, insert_message, insert_feedback, log_safety_event, get_recent_conversations
 from llm import generate_persona_response
 from moderation import moderator
-from personas import PERSONAS, get_persona_by_id, get_persona_prompt
+from personas import load_personas, get_persona_by_id, build_system_prompt
 from rag import rag_system
 from utils import generate_conversation_id
 
@@ -22,20 +24,25 @@ load_dotenv()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize database on startup"""
+    """Initialize database and RAG system on startup"""
     init_database()
     print("✓ Database initialized")
-    print(f"✓ Loaded {len(PERSONAS)} personas")
+    
+    # Ensure RAG index is ready
+    rag_system.ensure_index()
+    
+    personas = load_personas()
+    print(f"✓ Loaded {len(personas)} personas")
     yield
 
 
-app = FastAPI(title="Bhabna Bondhu API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Bhabna Bondhu API", version="2.0.0", lifespan=lifespan)
 
 allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5000").split(",")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=["*"],  # Allow all origins for development
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,73 +53,112 @@ app.add_middleware(
 async def root():
     return {
         "message": "Welcome to Bhabna Bondhu API",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "endpoints": {
+            "health": "/health",
             "personas": "/api/personas",
             "chat": "/api/chat",
             "feedback": "/api/feedback",
-            "conversations": "/api/conversations"
+            "conversations": "/api/conversations",
+            "reindex": "/api/reindex (admin only)"
         }
     }
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health_check():
+    """Health check endpoint"""
+    personas = load_personas()
+    return HealthResponse(
+        status="healthy",
+        index_ready=rag_system.index is not None or len(rag_system.chunks) > 0,
+        persona_count=len(personas)
+    )
 
 
 @app.get("/api/personas", response_model=List[PersonaInfo])
 async def get_personas():
     """Get all available AI personas"""
-    return PERSONAS
+    return load_personas()
 
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    """Chat with an AI persona"""
-    # Check if persona exists
+    """Chat with an AI persona (non-streaming)"""
+    # Validate persona
     persona = get_persona_by_id(request.persona_id)
     if not persona:
         raise HTTPException(status_code=404, detail=f"Persona '{request.persona_id}' not found")
     
     # Moderate incoming message
     moderation_result = moderator.check_message(request.message)
-    if not moderation_result["safe"]:
+    if not moderation_result["allowed"]:
+        # Log safety event
+        log_safety_event(request.message, True, moderation_result["reason"])
         raise HTTPException(
             status_code=400,
-            detail=f"Message not appropriate for student chat: {moderation_result['reason']}"
+            detail=f"Message not appropriate: {moderation_result['reason']}"
         )
+    
+    # Log safe message
+    log_safety_event(request.message, False, None)
     
     # Generate or use existing conversation ID
     conversation_id = request.conversation_id or generate_conversation_id()
     
-    # If new conversation, create it
-    if not request.conversation_id:
-        create_conversation(conversation_id, request.persona_id)
+    # Get RAG context snippets based on mode
+    context_snippets = None
+    if request.mode in ["debate", "explain"]:
+        snippets = rag_system.retrieve(request.message, k=4)
+        context_snippets = snippets if snippets else None
     
-    # Get RAG context
-    rag_context = rag_system.get_context(request.message, k=2)
+    # Build system prompt
+    system_prompt = build_system_prompt(request.persona_id, request.grade_level)
     
-    # Get conversation history
-    history = get_conversation_history(conversation_id)
+    # Convert history to format expected by LLM
     conversation_history = [
-        {"role": msg["role"], "content": msg["content"]}
-        for msg in history[-10:]  # Last 10 messages for context
+        {"role": msg.role, "content": msg.content}
+        for msg in request.history
     ]
     
     # Generate response
     try:
-        persona_prompt = get_persona_prompt(request.persona_id, request.message)
         ai_response = generate_persona_response(
-            persona_prompt=persona_prompt,
+            system_prompt=system_prompt,
             user_message=request.message,
             conversation_history=conversation_history,
-            rag_context=rag_context
+            context_snippets=context_snippets,
+            stream=False
         )
         
         # Save messages to database
-        add_message(conversation_id, "user", request.message)
-        add_message(conversation_id, "assistant", ai_response, sources=[rag_context] if rag_context else None)
+        insert_message(
+            role="user",
+            content=request.message,
+            persona_id=request.persona_id,
+            grade_level=request.grade_level,
+            conversation_id=conversation_id
+        )
         
-        # Extract sources if available
-        sources = []
-        if rag_context:
-            sources = [rag_context[:200] + "..."]  # Truncate for display
+        message_id = insert_message(
+            role="assistant",
+            content=ai_response,
+            persona_id=request.persona_id,
+            grade_level=request.grade_level,
+            conversation_id=conversation_id,
+            sources=context_snippets
+        )
+        
+        # Format sources for response
+        sources = None
+        if context_snippets:
+            sources = [
+                {
+                    "text": snippet['text'][:200] + "...",
+                    "source": snippet['source']
+                }
+                for snippet in context_snippets
+            ]
         
         return ChatResponse(
             response=ai_response,
@@ -129,11 +175,10 @@ async def chat(request: ChatRequest):
 async def submit_feedback(feedback: FeedbackRequest):
     """Submit teacher feedback on AI responses"""
     try:
-        add_feedback(
-            feedback.conversation_id,
-            int(feedback.message_id),
-            feedback.rating,
-            feedback.comment
+        insert_feedback(
+            message_id=int(feedback.message_id),
+            rating=feedback.rating,
+            note=feedback.note
         )
         return FeedbackResponse(
             status="success",
@@ -145,13 +190,30 @@ async def submit_feedback(feedback: FeedbackRequest):
 
 @app.get("/api/conversations")
 async def get_conversations():
-    """Get conversation history"""
+    """Get recent conversation history"""
     try:
-        from db import get_all_conversations
-        conversations = get_all_conversations()
+        conversations = get_recent_conversations(limit=20)
         return {"conversations": conversations}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching conversations: {str(e)}")
+
+
+@app.post("/api/reindex")
+async def reindex(app_secret: Optional[str] = Header(None)):
+    """Rebuild RAG index (admin only)"""
+    # Simple authentication via APP_SECRET
+    expected_secret = os.getenv("APP_SECRET")
+    if not expected_secret or app_secret != expected_secret:
+        raise HTTPException(status_code=403, detail="Unauthorized")
+    
+    try:
+        rag_system.build_index()
+        return {
+            "status": "success",
+            "message": f"Index rebuilt with {len(rag_system.chunks)} chunks"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error rebuilding index: {str(e)}")
 
 
 if __name__ == "__main__":
