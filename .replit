@@ -1,7 +1,7 @@
 modules = ["python-3.11", "nodejs-20"]
 [agent]
 expertMode = true
-integrations = ["python_openai_ai_integrations:1.0.0"]
+integrations = ["python_openai_ai_integrations:1.0.0", "python_openai:1.0.0"]
 
 [nix]
 channel = "stable-25_05"
@@ -48,13 +48,9 @@ waitForPort = 5000
 outputType = "webview"
 
 [[ports]]
-localPort = 8000
-externalPort = 8000
-
-[[ports]]
-localPort = 41181
-externalPort = 80
-
-[[ports]]
 localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 8000
+externalPort = 8000
