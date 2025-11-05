@@ -7,9 +7,8 @@ import os
 from typing import List, Dict, Optional
 from openai import OpenAI
 
-# the newest OpenAI model is "gpt-5" which was released August 7, 2025.
-# do not change this unless explicitly requested by the user
-DEFAULT_MODEL = "gpt-5"
+# Using gpt-4-turbo as the default model (gpt-5 has issues with empty responses)
+DEFAULT_MODEL = "gpt-4-turbo"
 
 # Initialize OpenAI client
 # This is using OpenAI's API, which points to OpenAI's API servers and requires your own API key.
@@ -76,14 +75,22 @@ def generate_persona_response(
         response = client.chat.completions.create(
             model=model,
             messages=messages,
-            max_completion_tokens=max_tokens,
+            max_tokens=max_tokens,
             stream=stream,
         )
         
         if stream:
             return response  # Return generator for streaming
         else:
-            return response.choices[0].message.content
+            # Extract text from response
+            message = response.choices[0].message
+            if hasattr(message, 'content') and isinstance(message.content, str):
+                return message.content
+            elif hasattr(message, 'content') and isinstance(message.content, list):
+                # For structured responses, join text parts
+                return ''.join(part.text for part in message.content if hasattr(part, 'text'))
+            else:
+                return message.content or ""
         
     except Exception as e:
         raise Exception(f"Failed to generate response: {str(e)}")

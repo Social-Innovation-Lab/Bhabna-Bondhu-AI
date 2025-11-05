@@ -1,94 +1,355 @@
 # Bhabna Bondhu - Education Chat Tool
 
-An interactive education chat tool for Grades 6–10 that allows students to role-play conversations with classic thinkers (personas), supports RAG (Retrieval-Augmented Generation) over public-domain texts, and enables teachers to log feedback.
+A production-ready educational chat platform where students (Grades 6-10) learn through conversations with 8 culturally diverse classic thinkers.
 
-## Tech Stack
+## 📚 Overview
 
-- **Backend**: FastAPI (Python) with keyword-based search and SQLite for logging
-- **Frontend**: Next.js (React + Tailwind CSS)
-- **AI**: OpenAI (using your own API key)
+Bhabna Bondhu provides an interactive learning environment where students can:
+- Chat with AI-powered personas representing classic thinkers (Socrates, Confucius, Ibn Rushd, etc.)
+- Select their grade level (6-10) for age-appropriate responses
+- Choose conversation modes (Explain, Debate, Explore)
+- Receive answers grounded in curated educational texts using RAG (Retrieval-Augmented Generation)
+- Learn safely with comprehensive content moderation
 
-## Project Structure
+Teachers can:
+- Monitor conversations and submit feedback
+- Enable/disable personas
+- Export conversation data as CSV
+- Track moderation events
 
-```
-.
-├── backend/          # FastAPI backend
-│   ├── main.py       # Main FastAPI application
-│   ├── models.py     # Database models
-│   ├── personas.py   # AI persona definitions
-│   ├── rag.py        # RAG system with FAISS
-│   └── requirements.txt
-├── frontend/         # Next.js frontend
-│   ├── src/
-│   │   ├── app/      # Next.js app directory
-│   │   └── components/
-│   └── package.json
-├── .env              # Environment variables (create from .env.example)
-└── README.md
-```
+## 🚀 Quick Start on Replit
 
-## Setup Instructions
+### Running the Application
 
-### 1. Environment Variables
+Both backend and frontend workflows are configured and run automatically:
 
-Your OpenAI API key is securely stored in Replit Secrets and automatically available to the application.
+1. **Backend** (Port 8000):
+   - Runs FastAPI server with RAG, moderation, and chat endpoints
+   - Auto-starts via `server` workflow
+   - View logs in the Replit console
 
-If you need to update it:
-1. Go to the "Secrets" tab in Replit (Tools → Secrets)
-2. Update the `OPENAI_API_KEY` value
-3. Restart the workflows
+2. **Frontend** (Port 5000):
+   - Runs Next.js development server
+   - Auto-starts via `web` workflow
+   - Access at the Replit webview URL
 
-### 2. Install Dependencies
-
-Dependencies will be installed automatically when you start the project in Replit.
-
-### 3. Run the Application
-
-This project uses dual-process configuration to run both backend and frontend simultaneously.
-
-Simply click the **Run** button in Replit, or use:
+### Manual Start (if needed)
 
 ```bash
-# The workflows will automatically start both services:
-# - Backend: http://localhost:8000 (FastAPI)
-# - Frontend: http://localhost:5000 (Next.js - proxied to port 5000)
+# Backend
+cd server && python -m uvicorn main:app --host 0.0.0.0 --port 8000
+
+# Frontend
+cd web && npm run dev
 ```
 
-### 4. Access the Application
+## 🔑 Environment Variables
 
-- **Frontend**: Click the webview in Replit
-- **API Docs**: Backend API documentation available at `/docs` endpoint
+Required secrets (set in Replit Secrets):
+- `OPENAI_API_KEY` - Your OpenAI API key
+- `SESSION_SECRET` - Application secret for admin endpoints
 
-## Features
+Optional:
+- `USE_OPENAI_MODERATION` - Enable OpenAI moderation API (default: true)
 
-- **AI Personas**: Chat with classic thinkers like Socrates, Newton, Curie, etc.
-- **RAG System**: Context-aware responses using public-domain educational texts
-- **Teacher Feedback**: Log and track feedback on AI responses
-- **Conversation History**: SQLite-based logging of all interactions
+## 📖 Architecture
 
-## Development
+### Backend (`/server/`)
+- **FastAPI** - Modern Python web framework
+- **FAISS** - Vector search for RAG over educational texts
+- **OpenAI** - AI persona responses (gpt-4-turbo)
+- **SQLite** - Conversation and feedback storage
+- **Content Moderation** - Multi-layer safety (banned words + OpenAI API)
 
-### Backend (FastAPI)
+### Frontend (`/web/`)
+- **Next.js 14** - React framework with App Router
+- **Tailwind CSS** - Utility-first styling
+- **TypeScript** - Type-safe development
+
+### Key Features
+1. **RAG System**: Retrieves relevant snippets from educational corpus
+2. **Grade-Appropriate Responses**: Token limits by grade level (6-7: 150 tokens, 8: 200 tokens, 9-10: 300 tokens)
+3. **Safety First**: Banned words filter, content moderation, friendly refusal messages
+4. **8 Diverse Personas**: Socrates, Confucius, Ibn Rushd, Mary Wollstonecraft, Rabindranath Tagore, Ibn Sina, Hypatia, Seneca
+
+## 📝 How to Add New Educational Texts
+
+### 1. Add Text File to Corpus
+
+Create a new `.txt` file in `/server/data/corpus/`:
 
 ```bash
-cd backend
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+# Example: Add Plato's Republic
+nano server/data/corpus/plato_republic.txt
 ```
 
-### Frontend (Next.js)
+**Format Guidelines**:
+- Plain text format
+- Include title/source at top: "Plato - The Republic (Public Domain)"
+- Break into logical sections with headings
+- Keep paragraphs readable (not too long)
+- 1000-3000 words per file recommended
+
+### 2. Rebuild the RAG Index
+
+Two methods:
+
+**Method A: API Endpoint** (Requires APP_SECRET)
+```bash
+curl -X POST http://localhost:8000/api/reindex \
+  -H "app-secret: your-session-secret-here"
+```
+
+**Method B: Manual Rebuild**
+```bash
+cd server
+python -c "from rag import rag_system; rag_system.build_index()"
+```
+
+### 3. Verify
 
 ```bash
-cd frontend
-npm run dev
+curl http://localhost:8000/health
+# Check index_ready:true and note the chunk count
 ```
 
-## API Endpoints
+The system will automatically:
+- Chunk texts into 800-1200 token segments with 150-token overlap
+- Build TF-IDF embeddings
+- Create FAISS index for fast retrieval
+- Save index to `/server/data/models/`
 
+## 👤 How to Add a New Persona
+
+### 1. Edit Personas Configuration
+
+Edit `/server/data/personas.yaml`:
+
+```yaml
+personas:
+  # ... existing personas ...
+  
+  - id: aristotle
+    display_name: Aristotle
+    era: Ancient Greece (384-322 BCE)
+    avatar: 🧠
+    voice: analytical, systematic, emphasizing observation and logic
+    strengths:
+      - logic
+      - biology
+      - ethics
+      - politics
+    safe_topics:
+      - virtue
+      - logic
+      - nature
+      - government
+      - science
+    sample_questions:
+      - What is the natural purpose of this?
+      - How do we define the middle path?
+      - What does observation tell us?
+```
+
+**Required Fields**:
+- `id`: Unique identifier (lowercase, no spaces)
+- `display_name`: Full name as displayed
+- `era`: Historical period
+- `avatar`: Single emoji
+- `voice`: Description of speaking style
+- `strengths`: List of expertise areas
+- `safe_topics`: List of appropriate discussion topics
+- `sample_questions`: Example questions the persona might ask
+
+### 2. Restart Server
+
+```bash
+# Workflow will auto-restart, or manually:
+cd server && pkill -f uvicorn && python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+### 3. Verify
+
+```bash
+curl http://localhost:8000/api/personas | python -m json.tool
+# Should see your new persona in the list
+```
+
+The frontend will automatically display the new persona card!
+
+## 🧪 Running Tests
+
+```bash
+cd server
+pip install pytest
+pytest tests/ -v
+```
+
+**Test Coverage**:
+- `test_moderation.py` - Content safety, grade-level limits
+- `test_personas.py` - Persona loading, prompt assembly
+
+## 📊 API Endpoints
+
+### Public Endpoints
+- `GET /health` - Health check with status and persona count
 - `GET /api/personas` - List all available personas
-- `POST /api/chat` - Send a message to a persona
+- `POST /api/chat` - Send message (non-streaming JSON response)
+- `POST /api/chat/stream` - Send message (streaming SSE)
 - `POST /api/feedback` - Submit teacher feedback
-- `GET /api/conversations` - Retrieve conversation history
+- `GET /api/conversations` - Get recent conversation history
 
-## License
+### Admin Endpoints
+- `POST /api/reindex` - Rebuild RAG index (requires APP_SECRET header)
 
-MIT License - Educational purposes
+### Example Chat Request
+
+```bash
+curl -X POST http://localhost:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "persona_id": "socrates",
+    "message": "Is it okay to lie?",
+    "grade_level": 8,
+    "mode": "explain",
+    "history": []
+  }'
+```
+
+**Response includes**:
+- `response`: AI-generated reply
+- `conversation_id`: Session identifier
+- `message_id`: For feedback tracking
+- `sources`: RAG snippets used (if any)
+- `moderation_flagged`: Safety status
+
+## 🔒 Content Moderation
+
+Three-layer safety system:
+
+1. **Banned Words Filter**: Blocks inappropriate language with friendly message
+2. **Length Validation**: 1-2000 character limit
+3. **OpenAI Moderation API**: Catches harmful content categories
+
+**Friendly Refusals**: Students see age-appropriate redirection instead of technical errors:
+> "I'm here to help you learn about history, philosophy, and ideas! Let's focus on educational topics that are appropriate for school."
+
+## 📐 Grade-Appropriate Features
+
+### Response Length by Grade
+- **Grades 6-7**: 3-5 sentences (150 tokens max)
+- **Grade 8**: 4-6 sentences (200 tokens max)
+- **Grades 9-10**: 5-8 sentences (300 tokens max)
+
+### Conversation Style Rules
+- Ask ONE question per response (Socratic method)
+- End most replies with a question
+- Cite sources explicitly when RAG is used
+- Avoid harmful advice
+- Stay in historical character
+
+## 🗃️ Database Schema
+
+### Tables
+- `conversations` - Conversation metadata
+- `messages` - Individual chat messages with persona, grade level, sources
+- `feedback` - Teacher ratings and notes
+- `safety` - Moderation events (only flagged content logged)
+
+### Location
+`/server/data/bhabna_bondhu.db` (SQLite)
+
+## 🚧 Known Limitations & Next Steps
+
+### Current Limitations
+1. **No User Authentication**: Single anonymous session per browser
+2. **In-Memory Only**: No persistent user accounts or class rosters
+3. **No Voice/Audio**: Text-only conversations
+4. **No Quiz Export**: Can't generate quizzes from conversations
+5. **English Only**: No internationalization (i18n) support yet
+6. **Rate Limiting**: Not implemented (30 req/user/day recommended)
+
+### Recommended Next Steps
+
+#### Immediate (Production Readiness)
+1. Add rate limiting (30 requests/user/day)
+2. Implement user authentication (Firebase, Auth0, or Replit Auth)
+3. Add i18n support for Bangla/English
+4. Deploy to production using Replit Deployments
+
+#### Short-term Enhancements
+1. Voice input/output (Web Speech API + OpenAI TTS)
+2. Quiz generation from conversation history
+3. Enhanced teacher analytics dashboard with charts
+4. More diverse corpus texts (100+ curated sources)
+5. Upgrade to OpenAI embeddings for better semantic search
+
+#### Long-term Vision
+1. Class roster and assignment management
+2. Personalized learning paths
+3. Parent/guardian monitoring portal
+4. Multi-language support (10+ languages)
+5. Mobile app (React Native)
+6. Gamification and achievement system
+
+## 📁 Project Structure
+
+```
+/
+├── server/                 # Backend (FastAPI)
+│   ├── data/
+│   │   ├── corpus/         # Educational text files
+│   │   ├── models/         # FAISS index files
+│   │   ├── personas.yaml   # Persona configurations
+│   │   ├── stopwords.txt   # RAG stop words
+│   │   └── bhabna_bondhu.db # SQLite database
+│   ├── tests/              # Pytest test suite
+│   ├── main.py             # FastAPI application
+│   ├── schemas.py          # Pydantic models
+│   ├── db.py               # Database operations
+│   ├── llm.py              # OpenAI integration
+│   ├── moderation.py       # Content safety
+│   ├── personas.py         # Persona system
+│   ├── rag.py              # RAG vector search
+│   ├── utils.py            # Helpers
+│   └── requirements.txt    # Python dependencies
+├── web/                    # Frontend (Next.js)
+│   ├── app/
+│   │   ├── page.tsx        # Main chat page
+│   │   ├── teacher/        # Teacher panel
+│   │   ├── layout.tsx      # Root layout
+│   │   └── globals.css     # Global styles
+│   ├── components/         # React components
+│   ├── lib/                # Utilities (API client)
+│   ├── package.json        # Node dependencies
+│   └── next.config.js      # Next.js config
+├── README.md               # This file
+└── replit.md              # Project memory/documentation
+```
+
+## 🤝 Contributing
+
+### Code Style
+- Python: Follow PEP 8
+- TypeScript: Use Prettier formatting
+- Comments: Clear docstrings for all functions
+- Testing: Add tests for new moderation rules or persona features
+
+### Adding Features
+1. Update `replit.md` with changes
+2. Add tests for new functionality
+3. Update this README if user-facing
+4. Test manually before committing
+
+## 📄 License
+
+Educational use. Corpus texts are public domain or adapted educational content.
+OpenAI API usage subject to OpenAI terms of service.
+
+## 🙏 Acknowledgments
+
+Classic thinkers represented: Socrates, Confucius, Ibn Rushd (Averroes), Mary Wollstonecraft, Rabindranath Tagore, Ibn Sina (Avicenna), Hypatia of Alexandria, Seneca the Younger.
+
+---
+
+**Built with ❤️ for curious minds** 🌟
