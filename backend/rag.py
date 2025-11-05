@@ -1,40 +1,24 @@
 """
-RAG (Retrieval-Augmented Generation) system using FAISS for vector search
-This will index public-domain educational texts for context-aware responses
+RAG (Retrieval-Augmented Generation) system using simple keyword-based search
+This indexes public-domain educational texts for context-aware responses
+
+Note: This is a simplified implementation for the prototype.
+Can be upgraded to use FAISS + embeddings later for better semantic search.
 """
 
-import os
-import numpy as np
 from typing import List, Tuple
-from sentence_transformers import SentenceTransformer
-
-try:
-    import faiss
-    FAISS_AVAILABLE = True
-except ImportError:
-    FAISS_AVAILABLE = False
-    print("Warning: FAISS not available. RAG functionality will be limited.")
 
 
 class RAGSystem:
-    def __init__(self, embedding_model: str = "all-MiniLM-L6-v2"):
+    def __init__(self):
         """
-        Initialize the RAG system with FAISS vector store
-        
-        Args:
-            embedding_model: Name of the sentence-transformers model to use
+        Initialize the RAG system with simple keyword-based search
         """
-        self.embedding_model = SentenceTransformer(embedding_model)
-        self.index = None
         self.documents = []
-        self.dimension = 384
-        
-        if FAISS_AVAILABLE:
-            self.index = faiss.IndexFlatL2(self.dimension)
     
     def add_documents(self, documents: List[str]):
         """
-        Add documents to the vector store
+        Add documents to the store
         
         Args:
             documents: List of text documents to index
@@ -43,15 +27,10 @@ class RAGSystem:
             return
         
         self.documents.extend(documents)
-        
-        embeddings = self.embedding_model.encode(documents, convert_to_numpy=True)
-        
-        if FAISS_AVAILABLE and self.index is not None:
-            self.index.add(embeddings.astype('float32'))
     
     def search(self, query: str, k: int = 3) -> List[Tuple[str, float]]:
         """
-        Search for relevant documents
+        Search for relevant documents using keyword matching
         
         Args:
             query: Search query
@@ -63,19 +42,23 @@ class RAGSystem:
         if not self.documents:
             return []
         
-        query_embedding = self.embedding_model.encode([query], convert_to_numpy=True)
+        query_lower = query.lower()
+        query_words = set(query_lower.split())
         
-        if FAISS_AVAILABLE and self.index is not None:
-            distances, indices = self.index.search(query_embedding.astype('float32'), k)
+        scored_docs = []
+        for doc in self.documents:
+            doc_lower = doc.lower()
+            doc_words = set(doc_lower.split())
             
-            results = []
-            for idx, distance in zip(indices[0], distances[0]):
-                if idx < len(self.documents):
-                    results.append((self.documents[idx], float(distance)))
+            overlap = len(query_words.intersection(doc_words))
             
-            return results
-        else:
-            return [(self.documents[0], 0.0)] if self.documents else []
+            if overlap > 0:
+                score = overlap / len(query_words)
+                scored_docs.append((doc, score))
+        
+        scored_docs.sort(key=lambda x: x[1], reverse=True)
+        
+        return scored_docs[:k]
     
     def get_context(self, query: str, k: int = 3) -> str:
         """
