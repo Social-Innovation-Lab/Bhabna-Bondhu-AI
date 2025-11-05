@@ -1,15 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-
-interface Persona {
-  id: string;
-  name: string;
-  era: string;
-  field: string;
-  description: string;
-  avatar: string;
-}
+import { Persona, api } from "@/lib/api";
+import Chat from "@/components/Chat";
+import PersonaBadge from "@/components/PersonaBadge";
 
 export default function Home() {
   const [personas, setPersonas] = useState<Persona[]>([]);
@@ -17,14 +11,13 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchPersonas();
+    loadPersonas();
   }, []);
 
-  const fetchPersonas = async () => {
+  const loadPersonas = async () => {
     try {
-      const response = await fetch("/api/personas");
-      const data = await response.json();
-      setPersonas(data.personas || []);
+      const data = await api.getPersonas();
+      setPersonas(data);
     } catch (error) {
       console.error("Error fetching personas:", error);
     } finally {
@@ -60,53 +53,20 @@ export default function Home() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {personas.map((persona) => (
-                  <div
+                  <PersonaBadge
                     key={persona.id}
+                    persona={persona}
                     onClick={() => setSelectedPersona(persona)}
-                    className="bg-white rounded-lg shadow-md p-6 cursor-pointer hover:shadow-xl transition-shadow duration-200 border-2 border-transparent hover:border-indigo-500"
-                  >
-                    <div className="text-5xl mb-4">{persona.avatar}</div>
-                    <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                      {persona.name}
-                    </h3>
-                    <p className="text-sm text-gray-600 mb-2">{persona.era}</p>
-                    <p className="text-sm font-medium text-indigo-600 mb-3">
-                      {persona.field}
-                    </p>
-                    <p className="text-sm text-gray-700">
-                      {persona.description}
-                    </p>
-                  </div>
+                  />
                 ))}
               </div>
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center space-x-4">
-                <span className="text-4xl">{selectedPersona.avatar}</span>
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900">
-                    {selectedPersona.name}
-                  </h2>
-                  <p className="text-sm text-gray-600">{selectedPersona.field}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedPersona(null)}
-                className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 transition-colors"
-              >
-                Change Persona
-              </button>
-            </div>
-            
-            <div className="border-t pt-6">
-              <p className="text-center text-gray-600">
-                Chat interface will be implemented in the next step!
-              </p>
-            </div>
-          </div>
+          <Chat
+            persona={selectedPersona}
+            onBack={() => setSelectedPersona(null)}
+          />
         )}
       </main>
     </div>

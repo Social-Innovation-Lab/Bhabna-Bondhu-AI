@@ -123,13 +123,39 @@ def load_sample_texts():
     return sample_texts
 
 
+def load_corpus_files():
+    """Load all text files from the corpus directory"""
+    import os
+    corpus_dir = os.path.join(os.path.dirname(__file__), "data", "corpus")
+    documents = []
+    
+    try:
+        for filename in os.listdir(corpus_dir):
+            if filename.endswith(".txt"):
+                filepath = os.path.join(corpus_dir, filename)
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    # Split by paragraphs for better chunking
+                    paragraphs = [p.strip() for p in content.split('\n\n') if p.strip()]
+                    documents.extend(paragraphs)
+        
+        print(f"✓ Loaded {len(documents)} text chunks from corpus")
+    except Exception as e:
+        print(f"Warning: Could not load corpus files: {e}")
+        # Fallback to sample texts
+        documents = load_sample_texts()
+    
+    return documents
+
+
+# Initialize RAG system with corpus
 rag_system = RAGSystem()
-sample_texts = load_sample_texts()
-rag_system.add_documents(sample_texts)
+corpus_documents = load_corpus_files()
+rag_system.add_documents(corpus_documents)
 
 
 if __name__ == "__main__":
-    print("RAG system initialized with sample texts")
+    print("RAG system initialized with corpus texts")
     
     test_query = "How do plants make food?"
     print(f"\nTest query: {test_query}")
