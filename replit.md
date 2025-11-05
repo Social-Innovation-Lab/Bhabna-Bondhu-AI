@@ -168,10 +168,12 @@ The complete educational chat tool is now production-ready with:
 
 **Environment Variables**:
 - `OPENAI_API_KEY` - User's OpenAI API key (stored in Replit Secrets)
-- `APP_SECRET` - Application secret for sessions
-- `ALLOWED_ORIGINS` - CORS allowed origins
-- `BACKEND_PORT` - Backend port (8000)
-- `FRONTEND_PORT` - Frontend port (5000)
+- `SESSION_SECRET` - Application secret for sessions (stored in Replit Secrets)
+
+**Port Configuration**:
+- Backend: Port 8000 (console output)
+- Frontend: Port 5000 (webview - required by Replit for web preview)
+- CORS configured via Next.js proxy rewrite (`/api/*` → `http://localhost:8000/api/*`)
 
 ## Status
 **Full-Stack Production-Ready Application - COMPLETED (Nov 5, 2025)**
