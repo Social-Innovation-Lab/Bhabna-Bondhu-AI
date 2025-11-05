@@ -16,7 +16,41 @@ The complete educational chat tool is now production-ready with:
 - SQLite database with messages, feedback, and safety tables
 - OpenAI integration (v1.43.0) with user's own API key
 
-## Recent Changes (Nov 5, 2025 - Full-Stack Implementation)
+## Recent Changes (Nov 5, 2025 - Production Enhancements)
+
+**Critical OpenAI Integration Fix**:
+- **Fixed gpt-5 empty response bug**: Switched from non-working gpt-5 to gpt-4-turbo model
+- Updated `llm.py` to use `max_tokens` parameter (gpt-4-turbo compatible) instead of `max_completion_tokens`
+- All chat responses now working correctly with actual AI-generated content
+
+**Grade-Appropriate Safety Enhancements**:
+- Enhanced `moderation.py` with response length caps by grade level:
+  - Grades 6-7: 150 tokens max (3-5 sentences)
+  - Grade 8: 200 tokens max (4-6 sentences)
+  - Grades 9-10: 300 tokens max (5-8 sentences)
+- Added friendly refusal messages that redirect students to appropriate topics
+- Updated `personas.py` with "ask-one-question-at-a-time" rule for Socratic method
+- Added grade-specific length guidance to system prompts (SHORT/MODERATE/DETAILED)
+
+**RAG Source Citations**:
+- Enhanced `llm.py` to instruct AI to explicitly cite sources using "Source: [text]" format
+- RAG snippets now properly attributed in responses for transparency
+
+**Testing Infrastructure**:
+- Created comprehensive pytest test suite (10 tests, all passing):
+  - `test_moderation.py`: Content safety, banned words, grade-level token limits
+  - `test_personas.py`: Persona loading, prompt assembly, required fields validation
+- Test coverage: moderation logic, persona system, grade-appropriate features
+
+**Comprehensive Documentation**:
+- Created production-ready `README.md` with:
+  - Quick start guide for Replit deployment
+  - How to add new corpus texts and rebuild RAG index
+  - How to add new personas (step-by-step YAML configuration guide)
+  - API endpoint documentation with examples
+  - Known limitations and recommended next steps
+  - Project structure and contributing guidelines
+
 **Frontend Implementation (Next.js + Tailwind)**:
 - Updated `lib/api.ts` with TypeScript interfaces matching backend schema (grade_level, mode, message_id)
 - Created `PersonaBadge` component displaying all 8 personas with avatar, era, voice, and strengths
@@ -25,7 +59,6 @@ The complete educational chat tool is now production-ready with:
 - Enhanced `SafetyNotice` component to display both info notices and moderation flags
 - Implemented `app/page.tsx` with grade level dropdown (6-10) and mode toggle (Explain, Debate, Explore)
 - Created `teacher/page.tsx` with persona management, conversation table, and CSV export functionality
-- Fixed critical bugs: history now includes current message, message_id properly tracked for feedback
 
 **Backend Modernization**:
 - Upgraded to FastAPI 0.115.0, OpenAI 1.43.0, Pydantic 2.9.2
