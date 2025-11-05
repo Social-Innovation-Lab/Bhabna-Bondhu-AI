@@ -4,9 +4,9 @@ An interactive education chat tool for Grades 6–10 that allows students to rol
 
 ## Tech Stack
 
-- **Backend**: FastAPI (Python) with FAISS for vector search and SQLite for logging
+- **Backend**: FastAPI (Python) with keyword-based search and SQLite for logging
 - **Frontend**: Next.js (React + Tailwind CSS)
-- **AI**: OpenAI via Replit AI Integrations (no API key needed, billed to Replit credits)
+- **AI**: OpenAI (using your own API key)
 
 ## Project Structure
 
@@ -31,13 +31,12 @@ An interactive education chat tool for Grades 6–10 that allows students to rol
 
 ### 1. Environment Variables
 
-Copy `.env.example` to `.env` and configure:
+Your OpenAI API key is securely stored in Replit Secrets and automatically available to the application.
 
-```bash
-cp .env.example .env
-```
-
-The OpenAI integration is already configured via Replit AI Integrations.
+If you need to update it:
+1. Go to the "Secrets" tab in Replit (Tools → Secrets)
+2. Update the `OPENAI_API_KEY` value
+3. Restart the workflows
 
 ### 2. Install Dependencies
 

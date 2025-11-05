@@ -11,7 +11,7 @@ The mono-repo structure has been successfully created with:
 - Next.js frontend running on port 5000 (webview)
 - Dual-process workflow configuration
 - SQLite database initialized for conversation and feedback logging
-- OpenAI integration configured via Replit AI Integrations
+- OpenAI integration configured with user's own API key
 
 ## Recent Changes (Nov 5, 2025)
 - Created complete mono-repo structure with backend and frontend directories
@@ -20,6 +20,7 @@ The mono-repo structure has been successfully created with:
   - SQLite database models for conversations, messages, and feedback
   - Simplified RAG system using keyword-based search (will upgrade to FAISS later)
   - CORS middleware configured for frontend communication
+  - Database auto-initialization on startup via FastAPI lifespan hook
 - Set up Next.js frontend with:
   - TypeScript and Tailwind CSS
   - Persona selection UI displaying all 5 thinkers
@@ -28,6 +29,7 @@ The mono-repo structure has been successfully created with:
 - Configured dual workflows for simultaneous backend and frontend execution
 - Created comprehensive README.md with setup and run instructions
 - Added .env.example for environment configuration
+- Switched from Replit AI Integrations to user's own OpenAI API key
 
 ## Project Architecture
 
@@ -44,7 +46,7 @@ The mono-repo structure has been successfully created with:
 **Key Dependencies**:
 - FastAPI 0.104.1 - Web framework
 - Uvicorn 0.24.0 - ASGI server
-- OpenAI 1.3.0 - AI integration (via Replit AI Integrations)
+- OpenAI 1.3.0 - AI integration (using user's own API key)
 - Pydantic 2.5.0 - Data validation
 - python-dotenv 1.0.0 - Environment variables
 
@@ -82,8 +84,8 @@ The mono-repo structure has been successfully created with:
 - `backend` - Runs FastAPI server on port 8000 (console output)
 - `frontend` - Runs Next.js dev server on port 5000 (webview)
 
-**Environment Variables** (from .env.example):
-- `OPENAI_API_KEY` - OpenAI API key (handled by Replit AI Integrations)
+**Environment Variables**:
+- `OPENAI_API_KEY` - User's OpenAI API key (stored in Replit Secrets)
 - `APP_SECRET` - Application secret for sessions
 - `ALLOWED_ORIGINS` - CORS allowed origins
 - `BACKEND_PORT` - Backend port (8000)
@@ -109,6 +111,6 @@ Potential future steps might include:
 - **Backend**: FastAPI (Python 3.11)
 - **Frontend**: Next.js 14 (React 18, TypeScript, Tailwind CSS)
 - **Database**: SQLite
-- **AI**: OpenAI via Replit AI Integrations
+- **AI**: OpenAI (using user's own API key)
 - **Vector Search**: Simplified keyword search (upgradeable to FAISS)
 - **Deployment**: Dual-process Replit workflows
