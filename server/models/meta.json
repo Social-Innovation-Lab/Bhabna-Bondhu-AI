@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "last_updated": "2025-11-05",
+  "index_type": "keyword_based",
+  "documents_count": 0,
+  "note": "FAISS index placeholder - will be upgraded from keyword-based search later"
+}

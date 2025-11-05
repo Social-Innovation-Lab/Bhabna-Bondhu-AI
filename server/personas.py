@@ -1,9 +1,31 @@
 """
 AI Personas - Classic thinkers for educational conversations
-Each persona has a distinct personality and area of expertise
+Loads persona configurations from YAML file
 """
 
-PERSONAS = [
+import yaml
+import os
+
+# Load personas from YAML file
+PERSONAS_FILE = os.path.join(os.path.dirname(__file__), "data", "personas.yaml")
+
+def load_personas():
+    """Load personas from YAML configuration file"""
+    try:
+        with open(PERSONAS_FILE, 'r') as f:
+            data = yaml.safe_load(f)
+            return data.get('personas', [])
+    except FileNotFoundError:
+        # Fallback to hardcoded personas if YAML file not found
+        print(f"Warning: {PERSONAS_FILE} not found, using fallback personas")
+        return get_fallback_personas()
+    except Exception as e:
+        print(f"Error loading personas: {e}")
+        return get_fallback_personas()
+
+def get_fallback_personas():
+    """Fallback persona definitions if YAML loading fails"""
+    return [
     {
         "id": "socrates",
         "name": "Socrates",
@@ -120,6 +142,9 @@ Current student question: {message}
     }
 ]
 
+# Load personas on module import
+PERSONAS = load_personas()
+
 
 def get_persona_by_id(persona_id: str):
     """Get a persona by its ID"""
@@ -127,3 +152,13 @@ def get_persona_by_id(persona_id: str):
         if persona["id"] == persona_id:
             return persona
     return None
+
+
+def get_persona_prompt(persona_id: str, message: str) -> str:
+    """Get formatted prompt for a persona"""
+    persona = get_persona_by_id(persona_id)
+    if not persona:
+        return None
+    
+    prompt_template = persona.get("prompt_template", "")
+    return prompt_template.format(message=message)
