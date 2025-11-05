@@ -14,34 +14,57 @@ The mono-repo structure has been successfully created with:
 - OpenAI integration configured with user's own API key
 
 ## Recent Changes (Nov 5, 2025)
-- Created complete mono-repo structure with backend and frontend directories
-- Set up FastAPI backend with:
-  - 5 classic thinker personas (Socrates, Newton, Curie, Shakespeare, Darwin)
-  - SQLite database models for conversations, messages, and feedback
-  - Simplified RAG system using keyword-based search (will upgrade to FAISS later)
-  - CORS middleware configured for frontend communication
-  - Database auto-initialization on startup via FastAPI lifespan hook
-- Set up Next.js frontend with:
-  - TypeScript and Tailwind CSS
-  - Persona selection UI displaying all 5 thinkers
-  - Responsive card layout with hover effects
-  - API proxy configuration for backend communication
-- Configured dual workflows for simultaneous backend and frontend execution
-- Created comprehensive README.md with setup and run instructions
-- Added .env.example for environment configuration
-- Switched from Replit AI Integrations to user's own OpenAI API key
+- **Major restructure**: Renamed backend/ → server/ and frontend/ → web/
+- Created modular server architecture with separate files:
+  - `schemas.py` - Pydantic models for API requests/responses
+  - `db.py` - Database operations and models
+  - `llm.py` - OpenAI integration for AI responses
+  - `moderation.py` - Content safety and moderation
+  - `rag.py` - RAG system with corpus loading
+  - `utils.py` - Helper functions
+  - `personas.py` - YAML-based persona configuration
+- Set up data directory structure:
+  - `data/corpus/` - Educational text files for RAG
+  - `data/personas.yaml` - Persona configurations
+  - `data/stopwords.txt` - Stop words for RAG
+  - `models/` - FAISS index placeholder
+- Created complete React component library:
+  - `Chat.tsx` - Main chat interface
+  - `PersonaBadge.tsx` - Persona selection cards
+  - `Message.tsx` - Chat message bubbles
+  - `SafetyNotice.tsx` - Safety warning banner
+  - `FeedbackBar.tsx` - Teacher feedback UI
+  - `TeacherToggles.tsx` - Teacher control panel
+- Added `web/lib/api.ts` - TypeScript API client
+- Created teacher panel at `/teacher` route
+- Loaded sample corpus files (science, philosophy, evolution)
+- Updated workflows to use new folder names (server, web)
+- Installed PyYAML for YAML configuration support
 
 ## Project Architecture
 
 ### Backend (FastAPI - Python)
-**Location**: `/backend/`
+**Location**: `/server/`
 
-**Files**:
+**Core Files**:
 - `main.py` - FastAPI application with API endpoints
-- `personas.py` - AI persona definitions with prompt templates
-- `models.py` - SQLite database models and operations
-- `rag.py` - RAG system for context retrieval (currently keyword-based)
+- `schemas.py` - Pydantic models for requests/responses
+- `personas.py` - Persona loading from YAML configuration
+- `db.py` - SQLite database operations (conversations, messages, feedback)
+- `llm.py` - OpenAI integration for AI-powered responses
+- `moderation.py` - Content moderation for student safety
+- `rag.py` - RAG system with corpus file loading
+- `utils.py` - Helper utilities (ID generation, etc.)
 - `requirements.txt` - Python dependencies
+
+**Data Structure** (`/server/data/`):
+- `corpus/` - Educational text files for RAG
+  - `science_basics.txt` - Science concepts
+  - `philosophy_basics.txt` - Philosophical ideas
+  - `evolution_biology.txt` - Evolution concepts
+- `personas.yaml` - Persona configurations (5 classic thinkers)
+- `stopwords.txt` - Stop words for RAG filtering
+- `models/` - Placeholder for FAISS index (future upgrade)
 
 **Key Dependencies**:
 - FastAPI 0.104.1 - Web framework
@@ -49,6 +72,8 @@ The mono-repo structure has been successfully created with:
 - OpenAI 1.3.0 - AI integration (using user's own API key)
 - Pydantic 2.5.0 - Data validation
 - python-dotenv 1.0.0 - Environment variables
+- PyYAML 6.0.1 - YAML configuration parsing
+- NumPy 1.24.3 - Array operations for RAG
 
 **Database Schema**:
 - `conversations` table - Stores conversation metadata
@@ -58,31 +83,44 @@ The mono-repo structure has been successfully created with:
 **API Endpoints**:
 - `GET /` - API info
 - `GET /api/personas` - List all available personas
-- `POST /api/chat` - Send message to persona (placeholder)
-- `POST /api/feedback` - Submit teacher feedback
+- `POST /api/chat` - Send message to persona with RAG context and moderation
+- `POST /api/feedback` - Submit teacher feedback (rating + comment)
 - `GET /api/conversations` - Get conversation history
 
 ### Frontend (Next.js - React + TypeScript)
-**Location**: `/frontend/`
+**Location**: `/web/`
 
 **Structure**:
 - `app/` - Next.js app directory
-  - `page.tsx` - Main page with persona selection
+  - `page.tsx` - Main page with persona selection and chat
+  - `teacher/page.tsx` - Teacher panel for monitoring conversations
   - `layout.tsx` - Root layout
   - `globals.css` - Global styles with Tailwind
-- `components/` - Reusable React components (to be added)
+- `components/` - React components
+  - `Chat.tsx` - Full-featured chat interface with message history
+  - `PersonaBadge.tsx` - Persona selection cards
+  - `Message.tsx` - Chat message bubbles (user/assistant)
+  - `SafetyNotice.tsx` - Safety warning banner
+  - `FeedbackBar.tsx` - Teacher feedback submission
+  - `TeacherToggles.tsx` - Teacher control panel
+- `lib/` - Utilities
+  - `api.ts` - TypeScript API client with typed interfaces
 - `next.config.js` - Next.js configuration with API rewrites
 
 **Key Features**:
+- Complete chat interface with real-time AI responses
 - Persona selection UI with 5 classic thinkers
-- Responsive grid layout (1 col mobile, 2 col tablet, 3 col desktop)
-- Tailwind CSS for styling
+- Student safety notice displayed in chat
+- Teacher feedback system with star ratings
+- Teacher monitoring panel
+- Responsive design (mobile, tablet, desktop)
 - API proxy to backend at `/api/*`
+- TypeScript for type safety
 
 ### Infrastructure
 **Workflows**:
-- `backend` - Runs FastAPI server on port 8000 (console output)
-- `frontend` - Runs Next.js dev server on port 5000 (webview)
+- `server` - Runs FastAPI server on port 8000 (console output)
+- `web` - Runs Next.js dev server on port 5000 (webview)
 
 **Environment Variables**:
 - `OPENAI_API_KEY` - User's OpenAI API key (stored in Replit Secrets)
@@ -91,15 +129,25 @@ The mono-repo structure has been successfully created with:
 - `BACKEND_PORT` - Backend port (8000)
 - `FRONTEND_PORT` - Frontend port (5000)
 
-## Next Steps (Awaiting User Instructions)
-The user mentioned they will provide step-by-step prompts. Completed Step 0, awaiting next step.
+## Status
+**Step 0: Project Setup - COMPLETED**
+**Step 1: Full Application Implementation - COMPLETED**
 
-Potential future steps might include:
-1. Implementing the chat interface and conversation functionality
-2. Integrating OpenAI for AI-powered responses
-3. Enhancing RAG with FAISS and semantic embeddings
-4. Adding teacher feedback UI
-5. Creating conversation history view
+✅ Complete working application with:
+- Full chat interface with AI responses
+- RAG system loading from corpus files
+- Content moderation for student safety
+- Teacher feedback system
+- Teacher monitoring panel
+- All 5 personas fully functional
+
+## Next Steps (Awaiting User Instructions)
+Potential future enhancements:
+1. Upgrade RAG to use FAISS + embeddings for semantic search
+2. Add more corpus texts for richer context
+3. Enhance moderation with OpenAI moderation API
+4. Add conversation analytics for teachers
+5. Deploy to production
 
 ## User Preferences
 - User prefers step-by-step implementation approach
