@@ -134,47 +134,60 @@ class RAGSystem:
             return
         
         if self.use_faiss:
-            # Build simple embeddings (in production, use OpenAI embeddings)
-            embeddings = self.build_simple_embeddings(self.chunks)
-            
-            # Create FAISS index
-            dimension = embeddings.shape[1]
-            self.index = faiss.IndexFlatL2(dimension)
-            self.index.add(embeddings)
-            
-            # Save index and metadata
-            os.makedirs(self.index_dir, exist_ok=True)
-            faiss.write_index(self.index, self.index_path)
-            
-            with open(self.meta_path, 'w') as f:
-                json.dump({
-                    'chunk_count': len(self.chunks),
-                    'dimension': dimension,
-                    'chunks': self.chunks
-                }, f)
-            
-            print(f"✓ FAISS index built with {len(self.chunks)} chunks")
+            try:
+                # Build simple embeddings (in production, use OpenAI embeddings)
+                embeddings = self.build_simple_embeddings(self.chunks)
+                
+                # Create FAISS index
+                dimension = embeddings.shape[1]
+                self.index = faiss.IndexFlatL2(dimension)
+                self.index.add(embeddings)
+                
+                # Save index and metadata
+                os.makedirs(self.index_dir, exist_ok=True)
+                faiss.write_index(self.index, self.index_path)
+                
+                with open(self.meta_path, 'w') as f:
+                    json.dump({
+                        'chunk_count': len(self.chunks),
+                        'dimension': dimension,
+                        'chunks': self.chunks
+                    }, f)
+                
+                print(f"✓ FAISS index built with {len(self.chunks)} chunks")
+            except Exception as e:
+                print(f"Error building FAISS index: {e}")
+                print(f"✓ Fallback: Keyword index built with {len(self.chunks)} chunks")
         else:
+            # Build TF-IDF embeddings even without FAISS for better keyword search
+            try:
+                self.build_simple_embeddings(self.chunks)
+            except:
+                pass
             print(f"✓ Keyword index built with {len(self.chunks)} chunks")
     
     def ensure_index(self):
         """Load existing index or build new one"""
         if self.use_faiss and os.path.exists(self.index_path) and os.path.exists(self.meta_path):
-            # Load existing FAISS index
-            self.index = faiss.read_index(self.index_path)
-            
-            with open(self.meta_path, 'r') as f:
-                meta = json.load(f)
-                self.chunks = meta['chunks']
-            
-            # Rebuild vectorizer for queries
-            if self.chunks:
-                self.build_simple_embeddings(self.chunks)
-            
-            print(f"✓ Loaded existing FAISS index with {len(self.chunks)} chunks")
-        else:
-            # Build new index
-            self.build_index()
+            try:
+                # Load existing FAISS index
+                self.index = faiss.read_index(self.index_path)
+                
+                with open(self.meta_path, 'r') as f:
+                    meta = json.load(f)
+                    self.chunks = meta['chunks']
+                
+                # Rebuild vectorizer for queries
+                if self.chunks:
+                    self.build_simple_embeddings(self.chunks)
+                
+                print(f"✓ Loaded existing FAISS index with {len(self.chunks)} chunks")
+                return
+            except Exception as e:
+                print(f"Error loading FAISS index: {e}, rebuilding...")
+        
+        # Build new index (works with or without FAISS)
+        self.build_index()
     
     def retrieve(self, query: str, k: int = 4) -> List[Dict]:
         """

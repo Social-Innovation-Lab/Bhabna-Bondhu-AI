@@ -92,16 +92,17 @@ async def chat(request: ChatRequest):
     
     # Moderate incoming message
     moderation_result = moderator.check_message(request.message)
+    
+    # Log safety event (flag=1 if blocked, flag=0 if allowed)
     if not moderation_result["allowed"]:
-        # Log safety event
         log_safety_event(request.message, True, moderation_result["reason"])
         raise HTTPException(
             status_code=400,
             detail=f"Message not appropriate: {moderation_result['reason']}"
         )
     
-    # Log safe message
-    log_safety_event(request.message, False, None)
+    # Don't log every safe message (only log flagged ones for analytics)
+    # This prevents database bloat and makes safety analytics clearer
     
     # Generate or use existing conversation ID
     conversation_id = request.conversation_id or generate_conversation_id()
@@ -169,6 +170,117 @@ async def chat(request: ChatRequest):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating response: {str(e)}")
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(request: ChatRequest):
+    """Chat with an AI persona (streaming with Server-Sent Events)"""
+    # Validate persona
+    persona = get_persona_by_id(request.persona_id)
+    if not persona:
+        raise HTTPException(status_code=404, detail=f"Persona '{request.persona_id}' not found")
+    
+    # Moderate incoming message
+    moderation_result = moderator.check_message(request.message)
+    if not moderation_result["allowed"]:
+        log_safety_event(request.message, True, moderation_result["reason"])
+        raise HTTPException(
+            status_code=400,
+            detail=f"Message not appropriate: {moderation_result['reason']}"
+        )
+    
+    # Generate or use existing conversation ID
+    conversation_id = request.conversation_id or generate_conversation_id()
+    
+    # Get RAG context snippets
+    context_snippets = None
+    if request.mode in ["debate", "explain"]:
+        snippets = rag_system.retrieve(request.message, k=4)
+        context_snippets = snippets if snippets else None
+    
+    # Build system prompt
+    system_prompt = build_system_prompt(request.persona_id, request.grade_level)
+    
+    # Convert history
+    conversation_history = [
+        {"role": msg.role, "content": msg.content}
+        for msg in request.history
+    ]
+    
+    async def generate_stream():
+        """Generator function for streaming response"""
+        try:
+            # Get streaming response from LLM
+            stream = generate_persona_response(
+                system_prompt=system_prompt,
+                user_message=request.message,
+                conversation_history=conversation_history,
+                context_snippets=context_snippets,
+                stream=True
+            )
+            
+            full_response = ""
+            
+            # Stream tokens
+            for chunk in stream:
+                if chunk.choices[0].delta.content:
+                    content = chunk.choices[0].delta.content
+                    full_response += content
+                    
+                    # Send SSE event
+                    event_data = ChatChunk(
+                        type="token",
+                        content=content,
+                        conversation_id=conversation_id
+                    ).model_dump_json()
+                    
+                    yield f"data: {event_data}\n\n"
+            
+            # Save messages to database
+            insert_message(
+                role="user",
+                content=request.message,
+                persona_id=request.persona_id,
+                grade_level=request.grade_level,
+                conversation_id=conversation_id
+            )
+            
+            insert_message(
+                role="assistant",
+                content=full_response,
+                persona_id=request.persona_id,
+                grade_level=request.grade_level,
+                conversation_id=conversation_id,
+                sources=context_snippets
+            )
+            
+            # Send done event
+            done_data = ChatChunk(
+                type="done",
+                content="",
+                conversation_id=conversation_id
+            ).model_dump_json()
+            
+            yield f"data: {done_data}\n\n"
+            
+        except Exception as e:
+            # Send error event
+            error_data = ChatChunk(
+                type="error",
+                content=str(e),
+                conversation_id=conversation_id
+            ).model_dump_json()
+            
+            yield f"data: {error_data}\n\n"
+    
+    return StreamingResponse(
+        generate_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        }
+    )
 
 
 @app.post("/api/feedback", response_model=FeedbackResponse)
