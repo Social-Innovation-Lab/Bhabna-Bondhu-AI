@@ -1,53 +1,59 @@
-/**
- * API client for Bhabna Bondhu backend
- */
-
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 export interface Persona {
   id: string;
-  name: string;
+  display_name: string;
   era: string;
-  field: string;
-  description: string;
+  voice: string;
+  strengths: string[];
+  safe_topics: string[];
+  sample_questions: string[];
   avatar: string;
 }
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
-  sources?: string[];
+  sources?: Array<{ text: string; source: string }>;
 }
 
 export interface ChatRequest {
   persona_id: string;
   message: string;
   conversation_id?: string;
+  history: ChatMessage[];
+  grade_level: number;
+  mode: 'explain' | 'debate' | 'explore';
 }
 
 export interface ChatResponse {
   response: string;
   conversation_id: string;
-  sources?: string[];
+  sources?: Array<{ text: string; source: string }>;
   moderation_flagged: boolean;
 }
 
 export interface FeedbackRequest {
-  conversation_id: string;
   message_id: string;
   rating: number;
-  comment?: string;
+  note?: string;
+}
+
+export interface Conversation {
+  id: string;
+  persona_id: string;
+  grade_level: number;
+  message_count: number;
+  created_at: string;
 }
 
 export const api = {
-  // Get all available personas
   async getPersonas(): Promise<Persona[]> {
     const response = await fetch('/api/personas');
     if (!response.ok) throw new Error('Failed to fetch personas');
     return response.json();
   },
 
-  // Send a chat message
   async sendMessage(request: ChatRequest): Promise<ChatResponse> {
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -65,7 +71,6 @@ export const api = {
     return response.json();
   },
 
-  // Submit feedback
   async submitFeedback(request: FeedbackRequest): Promise<void> {
     const response = await fetch('/api/feedback', {
       method: 'POST',
@@ -80,8 +85,7 @@ export const api = {
     }
   },
 
-  // Get conversation history
-  async getConversations() {
+  async getConversations(): Promise<{ conversations: Conversation[] }> {
     const response = await fetch('/api/conversations');
     if (!response.ok) throw new Error('Failed to fetch conversations');
     return response.json();
