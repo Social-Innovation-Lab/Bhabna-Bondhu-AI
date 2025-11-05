@@ -4,16 +4,25 @@ from pydantic import BaseModel
 from typing import List, Optional
 import os
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 
 load_dotenv()
 
-app = FastAPI(title="Bhabna Bondhu API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from models import init_database
+    init_database()
+    yield
+
+
+app = FastAPI(title="Bhabna Bondhu API", version="1.0.0", lifespan=lifespan)
 
 allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5000").split(",")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
