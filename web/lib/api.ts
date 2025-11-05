@@ -29,6 +29,7 @@ export interface ChatRequest {
 export interface ChatResponse {
   response: string;
   conversation_id: string;
+  message_id: number;
   sources?: Array<{ text: string; source: string }>;
   moderation_flagged: boolean;
 }

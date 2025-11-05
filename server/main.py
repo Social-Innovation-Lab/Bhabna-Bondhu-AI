@@ -164,6 +164,7 @@ async def chat(request: ChatRequest):
         return ChatResponse(
             response=ai_response,
             conversation_id=conversation_id,
+            message_id=message_id,
             sources=sources,
             moderation_flagged=False
         )

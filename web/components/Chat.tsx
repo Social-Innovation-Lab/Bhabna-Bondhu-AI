@@ -49,7 +49,7 @@ export default function Chat({ persona, onBack, gradeLevel, mode }: ChatProps) {
         persona_id: persona.id,
         message: userMessage.content,
         conversation_id: conversationId || undefined,
-        history: messages,
+        history: [...messages, userMessage],
         grade_level: gradeLevel,
         mode: mode,
       });
@@ -69,7 +69,7 @@ export default function Chat({ persona, onBack, gradeLevel, mode }: ChatProps) {
         };
 
         setMessages((prev) => [...prev, assistantMessage]);
-        setLastMessageId(response.conversation_id);
+        setLastMessageId(String(response.message_id));
       }
     } catch (error: any) {
       console.error("Error sending message:", error);

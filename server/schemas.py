@@ -34,6 +34,7 @@ class ChatResponse(BaseModel):
     """Complete chat response (non-streaming)"""
     response: str
     conversation_id: str
+    message_id: int
     sources: Optional[List[dict]] = None
     moderation_flagged: bool = False
 
