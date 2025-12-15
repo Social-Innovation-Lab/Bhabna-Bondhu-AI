@@ -111,7 +111,7 @@ async def chat(request: ChatRequest):
     
     # Get RAG context snippets based on mode
     context_snippets = None
-    if request.mode in ["debate", "explain"]:
+    if request.mode in ["debate", "explain", "explore"]:
         snippets = rag_system.retrieve(request.message, k=4)
         context_snippets = snippets if snippets else None
     

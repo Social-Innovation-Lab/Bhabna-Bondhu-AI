@@ -19,7 +19,7 @@ class ChatRequest(BaseModel):
     persona_id: str
     grade_level: Optional[int] = Field(default=7, ge=6, le=10)
     history: List[ChatMessage] = Field(default_factory=list)
-    mode: Optional[Literal["chat", "debate", "explain"]] = "chat"
+    mode: Optional[Literal["chat", "debate", "explain", "explore"]] = "explain"
     conversation_id: Optional[str] = None
 
 
