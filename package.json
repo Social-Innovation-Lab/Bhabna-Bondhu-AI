@@ -1,0 +1,10 @@
+{
+  "name": "bhabna-bondhu",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "cd web && npm install && npm run build",
+    "start": "cd web && npm start -- -p 5000 -H 0.0.0.0",
+    "dev": "cd web && npm run dev"
+  }
+}
