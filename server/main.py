@@ -1,7 +1,9 @@
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from typing import List, Optional
+from pathlib import Path
 import os
 import json
 from dotenv import load_dotenv
@@ -49,8 +51,13 @@ app.add_middleware(
 )
 
 
+STATIC_DIR = Path(__file__).parent.parent / "web" / "out"
+
 @app.get("/")
 async def root():
+    index_path = STATIC_DIR / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
     return {
         "message": "Welcome to Bhabna Bondhu API",
         "version": "2.0.0",
@@ -341,7 +348,34 @@ async def reindex(app_secret: Optional[str] = Header(None)):
         raise HTTPException(status_code=500, detail=f"Error rebuilding index: {str(e)}")
 
 
+# Static file serving for production
+if STATIC_DIR.exists():
+    app.mount("/_next", StaticFiles(directory=STATIC_DIR / "_next"), name="next_static")
+    
+    @app.get("/{full_path:path}")
+    async def serve_frontend(request: Request, full_path: str):
+        """Serve static files for production"""
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        
+        file_path = STATIC_DIR / full_path
+        
+        if full_path and file_path.exists() and file_path.is_file():
+            return FileResponse(file_path)
+        
+        if full_path.endswith("/") or not full_path:
+            index_path = STATIC_DIR / full_path / "index.html"
+            if index_path.exists():
+                return FileResponse(index_path)
+        
+        index_path = STATIC_DIR / "index.html"
+        if index_path.exists():
+            return FileResponse(index_path)
+        
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("BACKEND_PORT", 8000))
+    port = int(os.getenv("PORT", 5000))
     uvicorn.run(app, host="0.0.0.0", port=port)
