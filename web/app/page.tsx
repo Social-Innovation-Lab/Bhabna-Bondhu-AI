@@ -47,7 +47,7 @@ export default function Home() {
                 Bhabna Bondhu
               </h1>
               <p className="text-xs text-gray-600 font-medium">
-                Learn from History's Great Minds
+                Learn from History&apos;s Great Minds
               </p>
             </div>
           </div>
