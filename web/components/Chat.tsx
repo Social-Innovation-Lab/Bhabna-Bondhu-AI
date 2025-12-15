@@ -132,27 +132,31 @@ export default function Chat({ persona, onBack, gradeLevel, mode }: ChatProps) {
 
       <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-gradient-to-b from-purple-50/30 to-transparent">
         {messages.length === 0 && (
-          <div className="text-center mt-12">
-            <div className="inline-block p-4 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-2xl mb-4">
-              <span className="text-5xl">{persona.avatar}</span>
+          <div className="text-center mt-8">
+            <div className="inline-block p-5 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-2xl mb-4 shadow-md">
+              <span className="text-6xl">{persona.avatar}</span>
             </div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">
-              Welcome! Start a conversation with {persona.display_name}
+            <h3 className="text-2xl font-bold text-gray-800 mb-3">
+              Welcome! Chat with {persona.display_name}
             </h3>
-            <p className="text-sm text-gray-600 mb-6 max-w-md mx-auto">
-              Ask about {persona.safe_topics.slice(0, 2).join(', ')}, or explore any topic that interests you.
+            <p className="text-base text-gray-600 mb-6 max-w-md mx-auto leading-relaxed">
+              {persona.safe_topics && persona.safe_topics.length > 0 
+                ? `Ask about ${persona.safe_topics.slice(0, 2).join(', ')}, or explore any topic!`
+                : 'Ask any question and explore ideas together!'}
             </p>
-            <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 max-w-lg mx-auto border border-purple-100 shadow-sm">
-              <p className="font-semibold text-gray-700 mb-3 text-sm">💡 Try asking:</p>
-              <div className="space-y-2 text-left">
-                {persona.sample_questions.slice(0, 3).map((q, i) => (
-                  <div key={i} className="flex items-start gap-2 text-sm text-gray-600">
-                    <span className="text-purple-500 mt-0.5">•</span>
-                    <span>{q}</span>
-                  </div>
-                ))}
+            {persona.sample_questions && persona.sample_questions.length > 0 && (
+              <div className="bg-white rounded-xl p-5 max-w-lg mx-auto border border-purple-100 shadow-md">
+                <p className="font-bold text-purple-700 mb-4 text-base">💡 Try asking:</p>
+                <div className="space-y-3 text-left">
+                  {persona.sample_questions.slice(0, 3).map((q, i) => (
+                    <div key={i} className="flex items-start gap-3 text-base text-gray-700 bg-purple-50 p-3 rounded-lg">
+                      <span className="text-purple-600 font-bold">•</span>
+                      <span>{q}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
         {messages.map((msg, idx) => (
